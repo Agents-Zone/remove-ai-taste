@@ -184,5 +184,112 @@ class FormatAndLanguageTests(unittest.TestCase):
         self.assertNotIn("generic-transition", finding_codes(text))
 
 
+class StagedReversalTests(unittest.TestCase):
+    def test_detects_reversal_variants_beyond_not_x_but_y(self) -> None:
+        samples = (
+            "这个方案看似保守，实则押上了全部现金流。",
+            "与其说这是技术问题，不如说是预算问题。",
+            "这件事的关键并非价格，而是交付周期。",
+            "成败不在于模型，而在于数据。",
+            "模型不重要，重要的是流程。",
+        )
+        for sample in samples:
+            with self.subTest(sample=sample):
+                self.assertIn("contrast-scaffold", finding_codes(sample))
+
+    def test_plain_negation_is_not_a_reversal(self) -> None:
+        text = "这批货不是今天到，周五才能到仓库。我们并没有改价格。"
+
+        self.assertNotIn("contrast-scaffold", finding_codes(text))
+
+    def test_retrospective_narration_is_not_a_reversal(self) -> None:
+        text = "他回头才发现门没锁。排查到第二天才确认是配置错了。"
+
+        self.assertNotIn("contrast-scaffold", finding_codes(text))
+
+
+class ClicheFrameTests(unittest.TestCase):
+    def test_detects_era_opener(self) -> None:
+        text = "在当今人工智能飞速发展的时代，企业都在找出路。"
+
+        self.assertIn("era-opener", finding_codes(text))
+
+    def test_detects_rally_close_in_articles(self) -> None:
+        text = "让我们一起拥抱这个变化吧！"
+
+        self.assertIn("rally-close", finding_codes(text))
+
+    def test_era_word_mid_sentence_is_not_an_opener(self) -> None:
+        text = "在这个项目里，我们回头看那个时代的档案。"
+
+        self.assertNotIn("era-opener", finding_codes(text))
+
+    def test_ordinary_invitation_is_not_a_rally(self) -> None:
+        text = "让我们约个时间吧。"
+
+        self.assertNotIn("rally-close", finding_codes(text))
+        self.assertNotIn(
+            "rally-close", finding_codes(text, profile="professional")
+        )
+
+    def test_marketing_may_call_to_action(self) -> None:
+        text = "让我们一起拥抱这个变化吧！"
+
+        self.assertNotIn("rally-close", finding_codes(text, profile="marketing"))
+
+
+class DecorationTests(unittest.TestCase):
+    def test_flags_borrowed_metaphors_from_three_fields(self) -> None:
+        text = (
+            "这家公司选错了赛道，又没有护城河，"
+            "整个业务缺一块基石，迟早要进深水区。"
+        )
+
+        self.assertIn("mixed-metaphor-fields", finding_codes(text))
+
+    def test_two_fields_are_not_enough(self) -> None:
+        text = "这家公司选错了赛道，又没有护城河。"
+
+        self.assertNotIn("mixed-metaphor-fields", finding_codes(text))
+
+    def test_metaphor_fields_must_be_nearby(self) -> None:
+        filler = "门店每天九点开门，店长先点货再排班。" * 60
+        text = "他们选错了赛道。" + filler + "也没有护城河。" + filler + "进了深水区。"
+
+        self.assertNotIn("mixed-metaphor-fields", finding_codes(text))
+
+    def test_flags_clustered_lyric_words(self) -> None:
+        text = "每一次失败都被温柔地安放，最后抵达一束微光。"
+
+        self.assertIn("lyric-wording", finding_codes(text))
+
+    def test_literal_nouns_are_not_metaphor_fields(self) -> None:
+        text = "仓库的货架靠大门口，门禁密码贴在抽屉里，地基去年加固过。"
+
+        self.assertNotIn("mixed-metaphor-fields", finding_codes(text))
+
+    def test_literal_everyday_verbs_are_not_lyric(self) -> None:
+        text = "货车下午三点抵达仓库，灯光照亮了整排货架。"
+
+        self.assertNotIn("lyric-wording", finding_codes(text))
+
+    def test_corner_brackets_used_as_quotes_are_not_flagged(self) -> None:
+        text = "报道标题是「烧Token成KPI」，另一篇叫「巨头烧不起token」，第三篇是「限制token」。"
+
+        self.assertEqual(finding_codes(text), [])
+
+    def test_marketing_profile_checks_lyric_words(self) -> None:
+        text = "每一次失败都被温柔地安放，最后抵达一束微光。"
+
+        self.assertIn("lyric-wording", finding_codes(text, profile="marketing"))
+
+    def test_decoration_checks_skip_professional_documents(self) -> None:
+        text = "这家公司选错了赛道，又没有护城河，整个业务缺一块基石。"
+
+        self.assertNotIn(
+            "mixed-metaphor-fields", finding_codes(text, profile="professional")
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

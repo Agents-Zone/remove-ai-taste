@@ -178,6 +178,10 @@ Genre conventions, such as which claims need a source or whether a closing sloga
 
 The design of the UI and the handoff files is in `APP-IN-SKILL-DESIGN.md`.
 
+## Credits
+
+Several checks are adapted from Khazix's [human-writing](https://github.com/KKKKhazix/human-writing) (MIT): the table of staged-reversal variants, the ending test, the progress test and the cut-a-third test in `writing-core.md`; section 5 on invented detail, mixed metaphors and lyrical wording; and the matching scanner checks. They are rewritten for this project's scope. Because this skill edits style only by default, unsourced details are flagged for the author instead of deleted, and corner-bracket phrases are left to human judgment because 「」 are also ordinary quotation marks in Chinese.
+
 ## License
 
 MIT
