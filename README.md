@@ -172,6 +172,10 @@ args: {"draft": "/绝对路径/draft.md", "profile": "professional"}
 
 界面和交接文件的设计见 `APP-IN-SKILL-DESIGN.md`。
 
+## 致谢
+
+`writing-core.md` 里的翻案动作变形表、收尾测试、推进测试和压缩试验，第 5 节的假具体、比喻换场和抒情词，以及扫描器里对应的检查，参考了卡兹克的 [human-writing](https://github.com/KKKKhazix/human-writing)（MIT）。规则按本项目的定位重写过：本项目默认只改文风，所以缺来源的细节标出来交给作者，不直接删；「」括起来的短语在中文里也是正常引号，只作人工判断，不进扫描器。
+
 ## 许可
 
 MIT

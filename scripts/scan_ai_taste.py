@@ -62,6 +62,10 @@ PATTERN_RULES: tuple[PatternRule, ...] = (
         (
             r"不是.{0,50}而是|不只是|不仅(?:仅)?.{0,50}(?:而且|还)|"
             r"你以为.{0,50}其实|改变的不是|"
+            r"看似.{0,40}实则|与其说.{0,50}(?:不如|毋宁)|"
+            r"并非.{0,50}而是|不在于.{0,50}而在于|"
+            r"表面上.{0,40}(?:其实|实际上)|"
+            r"不重要[，,。]\s*(?:真正)?重要的是|"
             r"\bnot only\b.{0,80}\bbut also\b|"
             r"\bon the one hand\b|\bon the other hand\b"
         ),
@@ -93,6 +97,22 @@ PATTERN_RULES: tuple[PatternRule, ...] = (
         "generic constraint language; name the actual scope, responsibility, permission, control, or distinction",
         r"边界|\\bboundar(?:y|ies)\\b",
         profiles=frozenset({"professional", "article", "translation"}),
+    ),
+    PatternRule(
+        "template",
+        "era-opener",
+        "era-sized opener; start from the first concrete fact",
+        r"(?:^|(?<=[。！？!?]))[ \t]*在(?:当今|当下|如今|这个)[^，,。！？!?\n]{0,30}时代",
+        "must",
+        profiles=frozenset({"article", "professional", "marketing"}),
+    ),
+    PatternRule(
+        "template",
+        "rally-close",
+        "rallying close; stop when the matter is finished",
+        r"让我们(?:一起|共同|携手|继续)[^。！？!?\n]{0,40}吧",
+        "must",
+        profiles=frozenset({"article"}),
     ),
     PatternRule(
         "process-leak",
@@ -137,6 +157,28 @@ CLUSTER_TERMS = (
     "ultimately",
     "notably",
 )
+
+# Borrowed-image vocabularies. Three different fields close together means
+# the prose keeps switching worlds to dress up one abstract point.
+# Only idioms that are almost never literal in business prose; plain nouns
+# such as 仓库 or 地基 are left to human review.
+METAPHOR_FIELDS: dict[str, tuple[str, ...]] = {
+    "road": ("赛道", "快车道", "弯道超车", "十字路口"),
+    "war": ("护城河", "主战场", "弹药", "降维打击", "攻城略地"),
+    "building": ("基石", "奠基", "顶梁柱"),
+    "water": ("洪流", "深水区", "浪潮之巅", "冰山一角", "蓝海", "红海"),
+    "body": ("造血", "毛细血管", "肌肉记忆", "神经末梢"),
+    "key": ("金钥匙", "敲门砖"),
+}
+METAPHOR_WINDOW = 800
+
+# Lyrical words that models put on abstract ideas. Fine for concrete things,
+# so only a nearby cluster of different ones is reported.
+LYRIC_TERMS = ("安放", "微光", "褶皱", "丰盈", "滚烫", "轻盈", "温柔地")
+LYRIC_WINDOW = 120
+
+DECORATION_PROFILES = {"article", "marketing"}
+METAPHOR_PROFILES = {"article"}
 
 SYNONYM_GROUPS = (
     ("变化", "改变", "转变", "变革"),
@@ -273,6 +315,80 @@ def cluster_findings(original: str, masked: str) -> list[Finding]:
                     )
                 )
                 break
+    return findings
+
+
+def _first_window(
+    hits: list[tuple[int, str]],
+    window: int,
+    minimum_kinds: int,
+) -> int | None:
+    """Return the offset where `minimum_kinds` distinct kinds fall within `window`."""
+    ordered = sorted(hits)
+    counts: Counter[str] = Counter()
+    left = 0
+    for position, kind in ordered:
+        counts[kind] += 1
+        while position - ordered[left][0] > window:
+            old = ordered[left][1]
+            counts[old] -= 1
+            if not counts[old]:
+                del counts[old]
+            left += 1
+        if len(counts) >= minimum_kinds:
+            return ordered[left][0]
+    return None
+
+
+def decoration_findings(
+    original: str,
+    masked: str,
+    profile: str,
+) -> list[Finding]:
+    if profile not in DECORATION_PROFILES:
+        return []
+    findings: list[Finding] = []
+
+    def add(position: int, code: str, label: str) -> None:
+        line = line_number(masked, position)
+        findings.append(
+            Finding(
+                "jargon",
+                code,
+                label,
+                line,
+                snippet_for_line(original, line),
+                "review",
+            )
+        )
+
+    metaphor_hits = [] if profile not in METAPHOR_PROFILES else [
+        (match.start(), field)
+        for field, terms in METAPHOR_FIELDS.items()
+        for term in terms
+        for match in re.finditer(re.escape(term), masked)
+    ]
+    position = _first_window(metaphor_hits, METAPHOR_WINDOW, 3)
+    if position is not None:
+        add(
+            position,
+            "mixed-metaphor-fields",
+            "borrowed images from three fields nearby; restate the literal claim",
+        )
+
+    lyric_hits = [
+        (match.start(), term)
+        for term in LYRIC_TERMS
+        for match in re.finditer(re.escape(term), masked)
+    ]
+    position = _first_window(lyric_hits, LYRIC_WINDOW, 2)
+    if position is not None:
+        add(
+            position,
+            "lyric-wording",
+            "lyrical words clustered; say what happened instead",
+        )
+
     return findings
 
 
@@ -483,6 +599,7 @@ def scan_text(
     findings.extend(cluster_findings(text, masked))
     findings.extend(structure_findings(text, masked, profile))
     findings.extend(format_findings(text, masked, profile))
+    findings.extend(decoration_findings(text, masked, profile))
     return deduplicate_findings(findings)
 
 
